@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px system-ui; width: 320px; margin: 12px; }
+  button { width: 100%; padding: 8px; margin-bottom: 6px; font-size: 14px; }
+  label { display: block; margin-top: 8px; }
+  input, select { width: 100%; box-sizing: border-box; }
+  small { color: #777; }
+</style>
+</head>
+<body>
+  <button data-mode="translate">Translate page</button>
+  <button data-mode="currency">Currencies only</button>
+  <small>Press again to restore the original text.</small>
+  <details>
+    <summary>Settings</summary>
+    <label>Azure endpoint <input id="endpoint" placeholder="https://NAME.openai.azure.com"></label>
+    <label>Model (deployment)
+      <select id="deployment">
+        <option value="gpt-4.1-mini">gpt-4.1-mini: balanced (default)</option>
+        <option value="gpt-5.4-nano">gpt-5.4-nano: cheaper, small slips</option>
+        <option value="gpt-4.1">gpt-4.1: best, 5x price</option>
+        <option value="gpt-5.4-mini">gpt-5.4-mini: fast, skips text</option>
+        <option value="gpt-4.1-nano">gpt-4.1-nano: cheapest, poor</option>
+      </select>
+    </label>
+    <label>API version <input id="apiVersion" placeholder="2024-10-21"></label>
+    <label>API key <input id="apiKey" type="password"></label>
+    <label>Target language <input id="lang" placeholder="Russian"></label>
+    <label><input id="auto" type="checkbox" style="width:auto"> Auto-translate pages on load</label>
+    <label>Languages
+      <select id="langMode"><option value="except">Translate all except</option><option value="only">Translate only</option></select>
+      <input id="keepLangs" placeholder="ru, en">
+    </label>
+    <small>Other pages get currency hints only.</small>
+    <label>Currency hints
+      <select id="currencies"><option value="both">EUR + USD</option><option>EUR</option><option>USD</option></select>
+    </label>
+  </details>
+  <script src="ui.js"></script>
+</body>
+</html>

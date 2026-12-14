@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "AI Translator",
+  "version": "1.14",
+  "description": "Context-aware page translation via Azure OpenAI with local currency hints.",
+  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "scripts": ["background.js"], "persistent": false },
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle" }],
+  "action": { "default_title": "Translate page", "default_popup": "ui.html" },
+  "options_ui": { "page": "ui.html" }
+}

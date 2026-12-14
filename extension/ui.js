@@ -1,0 +1,24 @@
+const api = globalThis.browser || chrome;
+const fields = ['endpoint', 'deployment', 'apiVersion', 'apiKey', 'lang', 'currencies', 'auto', 'keepLangs', 'langMode'];
+const defaults = { deployment: 'gpt-4.1-mini', apiVersion: '2024-10-21', lang: 'Russian', currencies: 'both', keepLangs: 'ru', langMode: 'except' };
+const el = f => document.getElementById(f);
+
+api.storage.local.get(fields).then(s => {
+  for (const f of fields) {
+    if (f === 'auto') el(f).checked = !!s.auto;
+    else el(f).value = s[f] ?? defaults[f] ?? '';
+  }
+  if (!s.apiKey) document.querySelector('details').open = true;
+});
+for (const f of fields) {
+  el(f).addEventListener('change', e => api.storage.local.set({ [f]: f === 'auto' ? e.target.checked : e.target.value.trim() }));
+}
+
+for (const b of document.querySelectorAll('button[data-mode]')) {
+  b.addEventListener('click', async () => {
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+    await api.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    await api.tabs.sendMessage(tab.id, { cmd: 'toggle', mode: b.dataset.mode });
+    window.close();
+  });
+}
