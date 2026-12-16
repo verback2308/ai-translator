@@ -96,7 +96,14 @@ if (typeof module !== 'undefined') {
   let hinted = new WeakMap(); // text node -> value already checked for money, so re-scans skip it
   let busy = false, active = null, timer;
   // ponytail: any DOM change re-scans after a pause; a page with a ticking text (countdown) costs a request per tick.
-  const observer = new MutationObserver(() => {
+  let quick; // texts the page renders late (framework menus) get cached translations at once, without the pause
+  const ours = n => applied.get(n) === n.nodeValue && applied.has(n) || n.id === '__ai_tr_status' || n.dataset?.aiTrHint === '';
+  const observer = new MutationObserver(records => {
+    if (records.every(m => ours(m.target) || (m.addedNodes.length && [...m.addedNodes].every(ours)))) return;
+    if (active === 'translate') quick ||= setTimeout(() => {
+      quick = 0;
+      if (active === 'translate') pass('translate', [], true);
+    }, 300);
     clearTimeout(timer);
     timer = setTimeout(function again() {
       if (!active) return;
@@ -192,21 +199,31 @@ if (typeof module !== 'undefined') {
   // Per-site translation cache: header, menus and buttons repeat across pages of a site.
   // Keyed by language + deployment + host, so switching models compares fresh output. "tr4": bump when the entry format or prompt changes.
   const CACHE_MAX = 5000; // ponytail: per-host cap, hosts themselves are never pruned
-  let cache, cacheKey;
+  let cache, cacheKey, cacheReady;
   async function loadCache() {
     const s = await api.storage.local.get(['lang', 'deployment']);
     cacheKey = `tr4|${s.lang || 'Russian'}|${s.deployment}|${location.hostname}`;
     cache = new Map((await api.storage.local.get(cacheKey))[cacheKey] || []);
   }
 
+  // Merged with the stored copy: several tabs of one site share it.
+  async function saveCache() {
+    const stored = (await api.storage.local.get(cacheKey))[cacheKey] || [];
+    await api.storage.local.set({ [cacheKey]: [...new Map([...stored, ...cache])].slice(-CACHE_MAX) });
+  }
+
   // Translation and money detection are separate requests: asked to do both at once, the model attached
   // amounts to the wrong items. The money request only gets nodes that look like prices, so it is small and quick.
-  async function pass(kind, rates, targets, errors) {
+  // cachedOnly: apply what the cache has and send nothing.
+  async function pass(kind, errors, cachedOnly) {
     const nodes = collect(kind); // only new or re-rendered nodes on repeated runs
     if (!nodes.length) return;
     const raw = nodes.map(n => n.nodeValue);
     const translate = kind === 'translate';
-    if (translate && !cache) await loadCache();
+    // The symbol of a split price ("104 990" + "Ft") goes along, so the model need not guess the currency.
+    // Read before the first await: the translation running in parallel changes the text around.
+    const context = translate ? [] : nodes.map(n => nearMoney(n.nodeValue, n.parentElement));
+    await (cacheReady ||= loadCache());
     const fresh = new Set(nodes);
 
     const apply = (id, text) => {
@@ -228,13 +245,25 @@ if (typeof module !== 'undefined') {
       applied.set(node, node.nodeValue);
     };
 
+    let hint;
+    if (!translate) {
+      const s = await api.storage.local.get('currencies');
+      const targets = s.currencies === 'EUR' ? ['EUR'] : s.currencies === 'USD' ? ['USD'] : ['EUR', 'USD'];
+      const rates = await ask({ cmd: 'rates' });
+      hint = (id, amounts) => active && setHint(nodes[id], hintText(amounts, rates, targets));
+    }
+
+    // Amounts are cached, not hints: the rates change daily.
+    const moneyKey = it => `$|${it.text}|${it.context}`;
     const items = [];
     raw.forEach((v, id) => {
-      const hit = translate && cache.get(v.trim());
-      if (hit) apply(id, hit.t);
-      // The symbol of a split price ("104 990" + "Ft") goes along, so the model need not guess the currency.
-      else items.push(translate ? { id, text: v.trim() } : { id, text: v.trim(), context: nearMoney(v, nodes[id].parentElement) });
+      const it = translate ? { id, text: v.trim() } : { id, text: v.trim(), context: context[id] };
+      const hit = cache.get(translate ? it.text : moneyKey(it));
+      if (!hit) items.push(it);
+      else if (translate) apply(id, hit.t);
+      else hint(id, hit.a), hinted.set(nodes[id], v);
     });
+    if (cachedOnly) return;
 
     const chunks = [];
     let cur = [], size = 0;
@@ -255,13 +284,17 @@ if (typeof module !== 'undefined') {
           await streamChunk({ mode: kind, title: document.title, host: location.hostname, items: chunk }, r => {
             const it = chunk.find(c => c.id === r.id);
             if (!it) return; // ignore ids not in this chunk
-            if (!translate) return active && setHint(nodes[r.id], hintText(r.amounts, rates, targets));
+            if (!translate) return cache.set(moneyKey(it), { a: r.amounts }), hint(r.id, r.amounts);
             const text = typeof r.text === 'string' ? r.text : it.text;
             cache.delete(it.text);
             cache.set(it.text, { t: text });
             apply(r.id, text);
           });
-          if (!translate) for (const c of chunk) hinted.set(nodes[c.id], raw[c.id]);
+          if (!translate) for (const c of chunk) {
+            hinted.set(nodes[c.id], raw[c.id]);
+            if (!cache.has(moneyKey(c))) cache.set(moneyKey(c), { a: [] }); // not money
+          }
+          saveCache().catch(() => {}); // after every chunk: a reload halfway keeps what is done
         } catch (e) {
           // Azure's content filter blocked something in this chunk: retry the halves, give up on single items.
           if (e.message === 'FILTERED') {
@@ -274,16 +307,13 @@ if (typeof module !== 'undefined') {
         if (translate) status(`AI Translator: ${++done}/${chunks.length}`);
       }
     }));
-    if (translate) api.storage.local.set({ [cacheKey]: [...cache].slice(-CACHE_MAX) });
   }
 
   async function run(mode) {
     for (const [n, el] of hints) if (!n.isConnected) el.remove(), hints.delete(n); // the page dropped the text node
-    const s = await api.storage.local.get('currencies');
-    const targets = s.currencies === 'EUR' ? ['EUR'] : s.currencies === 'USD' ? ['USD'] : ['EUR', 'USD'];
-    const rates = await ask({ cmd: 'rates' });
     const errors = [];
-    await Promise.all([mode === 'translate' && pass('translate', rates, targets, errors), pass('currency', rates, targets, errors)]);
+    // Currency first: it must read the original text. Translation does not wait for the exchange rates.
+    await Promise.all([pass('currency', errors).catch(e => errors.push(e.message)), mode === 'translate' && pass('translate', errors)]);
     status(errors.length ? `AI Translator error: ${errors[0]}` : '');
     if (errors.length) setTimeout(() => status(''), 8000);
   }

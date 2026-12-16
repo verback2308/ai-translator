@@ -31,7 +31,7 @@ Put endpoint, deployment name (`gpt-4.1-mini`), API version (`2024-10-21`) and k
 
 The Settings dropdown lists `gpt-4.1-mini`, `gpt-5.4-nano`, `gpt-4.1`, `gpt-5.4-mini`, `gpt-4.1-nano`: deploy the ones you want
 under the same names (versions: 4.1 family `2025-04-14`, 5.4 family `2026-03-17`). gpt-5.x run with `reasoning_effort: none`.
-Translations are cached per site, language and model in `storage.local`.
+Translations and detected amounts are cached per site, language and model in `storage.local` (saved after every chunk).
 
 ## 2. Build the Safari app
 
