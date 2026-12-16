@@ -8,10 +8,13 @@ api.storage.local.get(fields).then(s => {
     if (f === 'auto') el(f).checked = !!s.auto;
     else el(f).value = s[f] ?? defaults[f] ?? '';
   }
+  // Save the shown defaults too: background.js and content.js read only the storage.
+  api.storage.local.set({ ...defaults, ...s });
   if (!s.apiKey) document.querySelector('details').open = true;
 });
 for (const f of fields) {
-  el(f).addEventListener('change', e => api.storage.local.set({ [f]: f === 'auto' ? e.target.checked : e.target.value.trim() }));
+  // 'input', not 'change': closing the popup right after pasting would lose the value.
+  el(f).addEventListener('input', e => api.storage.local.set({ [f]: f === 'auto' ? e.target.checked : e.target.value.trim() }));
 }
 
 for (const b of document.querySelectorAll('button[data-mode]')) {
