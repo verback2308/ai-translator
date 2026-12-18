@@ -345,8 +345,9 @@ if (typeof module !== 'undefined') {
   });
 
   // On load: translate, or only add currency hints, depending on the page language and the list.
-  if (window.top === window) {
-    api.storage.local.get(['auto', 'keepLangs', 'langMode']).then(s => {
+  // Frames too (size charts, widgets from other sites), but not tiny or hidden ones: ads and trackers.
+  if (window.top === window || (innerWidth > 300 && innerHeight > 150)) {
+    ask({ cmd: 'settings' }).then(s => {
       const lang = pageLang(document.documentElement.lang, document.body.innerText);
       const list = (s.keepLangs ?? 'ru').toLowerCase().split(/[\s,]+/).filter(Boolean);
       let translate = list.includes(lang);

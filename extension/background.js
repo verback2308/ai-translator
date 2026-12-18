@@ -1,8 +1,20 @@
 const api = globalThis.browser || chrome;
 const DAY = 24 * 3600 * 1000;
 
+// Safari drops storage.local of an unsigned extension when it quits, so the settings are mirrored in the
+// app extension's UserDefaults (SafariWebExtensionHandler.swift) and restored from there on start.
+const SETTINGS = ['endpoint', 'deployment', 'apiVersion', 'apiKey', 'lang', 'currencies', 'auto', 'keepLangs', 'langMode'];
+const native = msg => api.runtime.sendNativeMessage('application.id', msg);
+const restored = native({ get: true })
+  .then(async saved => saved && api.storage.local.set({ ...saved, ...(await api.storage.local.get(SETTINGS)) }))
+  .catch(() => {});
+api.storage.onChanged.addListener(changes => {
+  if (SETTINGS.some(k => k in changes)) api.storage.local.get(SETTINGS).then(s => native({ set: s })).catch(() => {});
+});
+const settings = () => restored.then(() => api.storage.local.get(SETTINGS));
+
 api.runtime.onMessage.addListener((msg, _sender, send) => {
-  const job = msg.cmd === 'rates' ? getRates() : null;
+  const job = msg.cmd === 'rates' ? getRates() : msg.cmd === 'settings' ? settings() : null;
   if (!job) return false;
   const reply = job.then(r => ({ ok: true, r }), e => ({ ok: false, error: String(e?.message || e) }));
   reply.then(send);
@@ -77,7 +89,7 @@ ${AMOUNTS_RULES}`;
 }
 
 async function callModel({ mode, title, host, items }, onDelta) {
-  const s = await api.storage.local.get(['endpoint', 'deployment', 'apiVersion', 'apiKey', 'lang']);
+  const s = await settings();
   if (!s.endpoint || !s.deployment || !s.apiKey) throw new Error('Open extension settings and fill in Azure endpoint, deployment and key');
   const url = `${s.endpoint.replace(/\/+$/, '')}/openai/deployments/${encodeURIComponent(s.deployment)}/chat/completions?api-version=${encodeURIComponent(s.apiVersion || '2024-10-21')}`;
   const body = JSON.stringify({

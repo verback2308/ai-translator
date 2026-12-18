@@ -1,42 +1,15 @@
-//
-//  SafariWebExtensionHandler.swift
-//  AI Translator Extension
-//
-//  Created by Andrew Andriichuk on 12.12.2026.
-//
-
 import SafariServices
-import os.log
 
+// Keeps a copy of the extension settings: Safari drops storage.local of an unsigned extension when it quits.
+// {set: {...}} saves them, {get: true} returns them.
 class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
-
     func beginRequest(with context: NSExtensionContext) {
-        let request = context.inputItems.first as? NSExtensionItem
-
-        let profile: UUID?
-        if #available(iOS 17.0, macOS 14.0, *) {
-            profile = request?.userInfo?[SFExtensionProfileKey] as? UUID
-        } else {
-            profile = request?.userInfo?["profile"] as? UUID
+        let message = (context.inputItems.first as? NSExtensionItem)?.userInfo?[SFExtensionMessageKey] as? [String: Any]
+        if let settings = message?["set"] as? [String: Any] {
+            UserDefaults.standard.set(settings, forKey: "settings")
         }
-
-        let message: Any?
-        if #available(iOS 15.0, macOS 11.0, *) {
-            message = request?.userInfo?[SFExtensionMessageKey]
-        } else {
-            message = request?.userInfo?["message"]
-        }
-
-        os_log(.default, "Received message from browser.runtime.sendNativeMessage: %@ (profile: %@)", String(describing: message), profile?.uuidString ?? "none")
-
         let response = NSExtensionItem()
-        if #available(iOS 15.0, macOS 11.0, *) {
-            response.userInfo = [ SFExtensionMessageKey: [ "echo": message ] ]
-        } else {
-            response.userInfo = [ "message": [ "echo": message ] ]
-        }
-
-        context.completeRequest(returningItems: [ response ], completionHandler: nil)
+        response.userInfo = [SFExtensionMessageKey: UserDefaults.standard.dictionary(forKey: "settings") ?? [:]]
+        context.completeRequest(returningItems: [response], completionHandler: nil)
     }
-
 }
