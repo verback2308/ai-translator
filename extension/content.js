@@ -164,7 +164,7 @@ if (typeof module !== 'undefined') {
 
   // Auto mode skips text blocks in these languages (en/ru are told apart per block), so a feed mixing languages
   // (Reddit: Russian UI, posts in English, Hungarian, Japanese...) translates only the foreign posts.
-  let keepPlain = [];
+  let keepPlain = [], pageLanguage = '';
   const blockLang = el => {
     let t = el.textContent;
     for (let i = 0; i < 5 && el.parentElement && (t.match(/\p{L}/gu) || []).length < 40; i++) {
@@ -172,7 +172,8 @@ if (typeof module !== 'undefined') {
       if (up.length > 1000) break;
       el = el.parentElement, t = up;
     }
-    return textLang(t);
+    // Too short to tell (a folder name in a GitHub file list): it is most likely in the page's language.
+    return (t.match(/\p{L}/gu) || []).length < 20 ? pageLanguage : textLang(t);
   };
 
   function collect(kind) {
@@ -353,6 +354,7 @@ if (typeof module !== 'undefined') {
       let translate = list.includes(lang);
       if (s.langMode !== 'only') {
         keepPlain = list.filter(l => l === 'en' || l === 'ru');
+        pageLanguage = lang;
         // A page in a kept en/ru still runs translation, which skips en/ru blocks: other languages in it get translated.
         translate = !translate || keepPlain.includes(lang);
       }
